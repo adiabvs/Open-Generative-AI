@@ -2317,7 +2317,9 @@ export default function VideoStudio({
           });
       }
     } catch (e) {
-      console.error("[VideoStudio]", e);
+      // The error is already shown in the UI; use warn so expected failures
+      // (e.g. exhausted free GPU quota) do not trigger Next.js' dev overlay.
+      console.warn("[VideoStudio]", e);
       const errMsg = formatErrorMessage(e, copy.errors.videoGenerationFailed);
       if (onGenerationError) onGenerationError(errMsg);
       else toast.error(errMsg);

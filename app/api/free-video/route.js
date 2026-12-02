@@ -17,7 +17,14 @@ const SPACES = {
   'hf-wan2.2-t2v': {
     space: process.env.HF_VIDEO_SPACE || 'Upsampler/wan-2-2-14b-text-to-video',
     apiName: 'generate_video',
-    label: 'Wan 2.2 Fast (Hugging Face ZeroGPU)',
+    label: 'Wan 2.2 Fast (Free, up to 5s)',
+    buildData: wanData,
+  },
+  'hf-ltx2.5-t2v': {
+    space: process.env.HF_LTX_VIDEO_SPACE || 'munavirkk/ltx-2-5-video-studio',
+    apiName: 'generate_t2v',
+    label: 'LTX 2.5 (Free, up to 10s / 15s auto)',
+    buildData: ltxData,
   },
 };
 
@@ -29,6 +36,16 @@ const ASPECT_RATIOS = {
   '3:4': '3:4 (576x768)',
 };
 const ASPECT_RATIO_VALUES = Object.values(ASPECT_RATIOS);
+
+// LTX 2.5 accepts arbitrary multiples of 64 up to 1920 px. These keep the
+// same aspect vocabulary as the rest of the app.
+const LTX_RESOLUTIONS = {
+  '16:9': { width: 1472, height: 832 },
+  '9:16': { width: 832, height: 1472 },
+  '1:1': { width: 1024, height: 1024 },
+  '4:3': { width: 1152, height: 896 },
+  '3:4': { width: 896, height: 1152 },
+};
 
 const DEFAULT_NEGATIVE_PROMPT =
   'low quality, blurry, distorted, deformed, watermark, text, logo, jpeg artifacts';
@@ -42,7 +59,16 @@ const SUBMIT_TIMEOUT_MS = 60 * 1000;
 const HF_TOKEN = process.env.HF_TOKEN || '';
 
 const QUOTA_HINT =
-  'The free Hugging Face Space could not run this job. This usually means the anonymous ZeroGPU quota is used up — wait a few minutes and try again, or add a free Hugging Face token (HF_TOKEN) for more quota.';
+  'Free Hugging Face GPU quota is used up for this visitor. Add a free Hugging Face token in Settings (Change API key) for more daily quota, or wait for the quota to reset.';
+
+function friendlySpaceError(message) {
+  const text = String(message || '').trim();
+  if (!text || text === 'null' || text === 'undefined') return '';
+  if (/zerogpu|quota|runs limit|exceeded|authenticate with a hugging face token/i.test(text)) {
+    return QUOTA_HINT;
+  }
+  return text;
+}
 
 function normalizeToken(value) {
   const token = String(value || '').trim();
@@ -82,21 +108,32 @@ function clampNumber(value, min, max, fallback) {
   return Math.min(max, Math.max(min, number));
 }
 
-function buildGradioData(body = {}) {
+function pickWanAspect(value) {
+  const raw = String(value || '16:9').trim();
+  return (
+    ASPECT_RATIOS[raw] ||
+    (ASPECT_RATIO_VALUES.includes(raw) ? raw : ASPECT_RATIOS['16:9'])
+  );
+}
+
+function pickLtxResolution(value) {
+  const raw = String(value || '16:9').trim();
+  return LTX_RESOLUTIONS[raw] || LTX_RESOLUTIONS['16:9'];
+}
+
+function cleanPrompt(body) {
   const prompt = String(body.prompt || '').trim();
   if (!prompt) throw new Error('A prompt is required to generate a video.');
+  return prompt;
+}
 
-  const rawAspect = String(body.aspect_ratio || '16:9').trim();
-  const aspectRatio =
-    ASPECT_RATIOS[rawAspect] ||
-    (ASPECT_RATIO_VALUES.includes(rawAspect) ? rawAspect : ASPECT_RATIOS['16:9']);
-
+function wanData(body = {}) {
   // The Space signature is:
   // prompt, aspect_ratio, steps, negative_prompt, duration_seconds,
   // guidance_scale, guidance_scale_2, seed, randomize_seed
   return [
-    prompt,
-    aspectRatio,
+    cleanPrompt(body),
+    pickWanAspect(body.aspect_ratio),
     Math.round(clampNumber(body.steps, 1, 12, 4)),
     String(body.negative_prompt || DEFAULT_NEGATIVE_PROMPT).trim() || DEFAULT_NEGATIVE_PROMPT,
     clampNumber(body.duration, 0.5, 5, 3),
@@ -104,6 +141,21 @@ function buildGradioData(body = {}) {
     1,
     Number.isFinite(Number(body.seed)) ? Math.round(Number(body.seed)) : 42,
     body.seed === undefined || body.seed === null || body.seed === '' || Number(body.seed) === -1,
+  ];
+}
+
+function ltxData(body = {}) {
+  // The Space signature is:
+  // prompt, width, height, duration_seconds, auto_len, seed, decoder
+  const { width, height } = pickLtxResolution(body.aspect_ratio);
+  return [
+    cleanPrompt(body),
+    width,
+    height,
+    clampNumber(body.duration, 1, 10, 3),
+    Boolean(body.auto_len),
+    Number.isFinite(Number(body.seed)) ? Math.round(Number(body.seed)) : 42,
+    'conv',
   ];
 }
 
@@ -238,7 +290,7 @@ async function runJob(jobId, spaceConfig, data, token) {
 
     const text = await response.text();
     const { completed, error } = parseSseEvents(text);
-    if (error) throw new Error(sseErrorMessage(error) || QUOTA_HINT);
+    if (error) throw new Error(friendlySpaceError(sseErrorMessage(error)) || QUOTA_HINT);
     if (!completed) throw new Error('The free Hugging Face Space finished without returning a video.');
 
     const remoteUrl = normalizeFileUrl(parseSseData(completed), base);
@@ -253,10 +305,11 @@ async function runJob(jobId, spaceConfig, data, token) {
 
     store.set(jobId, { status: 'completed', url, remoteUrl, startedAt: Date.now() });
   } catch (error) {
-    const message =
+    const raw =
       error?.name === 'TimeoutError' || error?.name === 'AbortError'
         ? 'The free Hugging Face Space took too long to respond. It is probably busy — try again in a few minutes.'
         : error?.message || 'Free video generation failed.';
+    const message = friendlySpaceError(raw) || raw;
     store.set(jobId, { status: 'failed', error: message, startedAt: Date.now() });
   }
 }
@@ -274,7 +327,7 @@ export async function POST(request) {
 
   let data;
   try {
-    data = buildGradioData(body);
+    data = spaceConfig.buildData(body);
   } catch (error) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
@@ -316,7 +369,7 @@ export async function GET(request) {
         space: config.space,
         label: config.label,
       })),
-      usage: 'POST { model, prompt, aspect_ratio, duration, steps, negative_prompt } then poll ?request_id=...',
+      usage: 'POST { model, prompt, aspect_ratio, duration, auto_len, steps, negative_prompt, hf_token } then poll ?request_id=...',
     });
   }
 

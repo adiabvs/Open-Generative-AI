@@ -67,6 +67,7 @@ export async function generateFreeVideo(params) {
       prompt: params.prompt,
       aspect_ratio: params.aspect_ratio,
       duration: params.duration,
+      auto_len: params.auto_len,
       steps: params.steps,
       negative_prompt: params.negative_prompt,
       seed: params.seed,

@@ -5215,6 +5215,54 @@ export const t2vModels = [
     }
   },
   {
+    "id": "hf-ltx2.5-t2v",
+    "name": "LTX 2.5 (Free, up to 10s)",
+    "endpoint": "hf-ltx2.5-t2v",
+    "provider": "huggingface",
+    "provider_name": "Hugging Face (Free)",
+    "pricing": "free",
+    "isFree": true,
+    "inputs": {
+      "prompt": {
+        "type": "string",
+        "title": "Prompt",
+        "name": "prompt",
+        "description": "Describe the shot: action, subject, camera movement, lighting, and sounds."
+      },
+      "aspect_ratio": {
+        "enum": [
+          "16:9",
+          "9:16",
+          "1:1",
+          "4:3",
+          "3:4"
+        ],
+        "title": "Aspect Ratio",
+        "name": "aspect_ratio",
+        "type": "string",
+        "description": "Aspect ratio of the output video.",
+        "default": "16:9"
+      },
+      "duration": {
+        "title": "Duration",
+        "name": "duration",
+        "type": "int",
+        "description": "Clip length in seconds. Longer clips use more of the free daily GPU quota.",
+        "default": 3,
+        "minValue": 1,
+        "maxValue": 10,
+        "step": 1
+      },
+      "auto_len": {
+        "title": "Auto length",
+        "name": "auto_len",
+        "type": "boolean",
+        "description": "Let the model choose the clip length from the prompt (up to ~15s). Uses extra GPU quota.",
+        "default": false
+      }
+    }
+  },
+  {
     "id": "seedance-lite-t2v",
     "name": "Seedance 1.0 Lite",
     "inputs": {
