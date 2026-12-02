@@ -9,6 +9,7 @@ import { pollForGenerationResult } from './utils/generationLifecycle.js';
 import { getModelMediaCapabilities, mapReferenceParams } from './modelCapabilities.js';
 import { buildSupplementalInputPayload } from './modelParameters.js';
 import { getGroupedVideoConfiguration } from './groupedVideoModels.js';
+import { generateFreeVideo, isFreeVideoModel } from './freeVideo.js';
 
 // In an http(s) browser we route through the host app's proxy (Next.js routes
 // under /api/* re-issue the call server-side) so api.muapi.ai CORS is bypassed.
@@ -150,6 +151,10 @@ export async function decomposeLayers(apiKey, params) {
 }
 
 export async function generateVideo(apiKey, params) {
+    // Free provider: routed to the local /api/free-video route (Hugging Face
+    // ZeroGPU) instead of Muapi. No API key or credits are used.
+    if (isFreeVideoModel(params.model)) return generateFreeVideo(params);
+
     const modelInfo = getVideoModelById(params.model);
     const endpoint = modelInfo?.endpoint || params.model;
     const mediaCapabilities = getModelMediaCapabilities(modelInfo);

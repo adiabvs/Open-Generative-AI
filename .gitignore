@@ -36,3 +36,6 @@ out/
 .env
 .env.*
 !.env.example
+
+# Locally cached videos from the free Hugging Face provider
+public/free-videos/

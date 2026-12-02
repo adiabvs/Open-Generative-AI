@@ -1,0 +1,107 @@
+// Client adapter for the free, keyless Hugging Face video provider.
+//
+// The model picker exposes models whose ids start with "hf-". Their requests
+// are routed to the local Next.js /api/free-video route instead of Muapi, so
+// no Muapi API key or credits are needed.
+
+const IS_HTTP_BROWSER =
+  typeof window !== 'undefined' && window.location?.protocol?.startsWith('http');
+
+// Electron (file://) has no same-origin /api, so point at the local web app.
+const FREE_VIDEO_ENDPOINT = IS_HTTP_BROWSER
+  ? '/api/free-video'
+  : 'http://localhost:3000/api/free-video';
+
+const POLL_INTERVAL_MS = 2000;
+const MAX_POLLS = 900; // ~30 minutes
+const FREE_MODEL_PREFIX = 'hf-';
+const HF_TOKEN_STORAGE_KEY = 'oga_huggingface_token';
+
+export function isFreeVideoModel(modelId) {
+  return typeof modelId === 'string' && modelId.startsWith(FREE_MODEL_PREFIX);
+}
+
+// The optional Hugging Face token lives in localStorage so the user can paste
+// it once in the API-key screen. It only unlocks extra free ZeroGPU quota.
+export function readStoredHfToken() {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return '';
+    return window.localStorage.getItem(HF_TOKEN_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+const wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+async function readJson(response, fallbackMessage) {
+  let payload = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+
+  if (!response.ok) {
+    const message =
+      payload?.error || payload?.message || `${fallbackMessage} (${response.status})`;
+    throw new Error(message);
+  }
+  return payload;
+}
+
+export async function generateFreeVideo(params) {
+  const submitResponse = await fetch(FREE_VIDEO_ENDPOINT, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: params.model,
+      prompt: params.prompt,
+      aspect_ratio: params.aspect_ratio,
+      duration: params.duration,
+      steps: params.steps,
+      negative_prompt: params.negative_prompt,
+      seed: params.seed,
+      hf_token: params.hf_token || readStoredHfToken() || undefined,
+    }),
+  });
+
+  const submit = await readJson(submitResponse, 'Could not start free video generation.');
+  const requestId = submit?.request_id;
+  if (!requestId) throw new Error('Free video generation did not return a request id.');
+
+  if (typeof params.onRequestId === 'function') params.onRequestId(requestId);
+
+  for (let attempt = 0; attempt < MAX_POLLS; attempt += 1) {
+    await wait(POLL_INTERVAL_MS);
+
+    let pollResponse;
+    try {
+      pollResponse = await fetch(
+        `${FREE_VIDEO_ENDPOINT}?request_id=${encodeURIComponent(requestId)}`,
+        { cache: 'no-store' },
+      );
+    } catch (error) {
+      if (attempt === MAX_POLLS - 1) throw error;
+      continue;
+    }
+
+    const data = await readJson(pollResponse, 'Could not check free video generation.');
+
+    if (data.status === 'completed' && data.url) {
+      return {
+        request_id: requestId,
+        url: data.url,
+        model: params.model,
+        free: true,
+      };
+    }
+    if (data.status === 'failed') {
+      throw new Error(data.error || 'Free video generation failed.');
+    }
+  }
+
+  throw new Error(
+    'Free video generation timed out. The Hugging Face queue may be busy — try again in a few minutes.',
+  );
+}

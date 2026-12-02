@@ -11,6 +11,7 @@ const DesignAgentStudio = dynamic(() => import('studio').then(mod => mod.DesignA
 });
 import axios from 'axios';
 import ApiKeyModal from './ApiKeyModal';
+import { FREE_MODE_KEY, HF_TOKEN_STORAGE_KEY, isFreeModeKey } from './freeMode.mjs';
 import ThemeToggle from './ThemeToggle';
 import { getCommonCopy, getLocaleConfig, localizeStudioPath } from '@/lib/locales';
 
@@ -449,6 +450,12 @@ export default function StandaloneShell({ locale = 'en' }) {
   }, [notifications]);
 
   const fetchBalance = useCallback(async (key) => {
+    // Free mode uses a sentinel instead of a real Muapi key; there is no
+    // balance to fetch and calling Muapi with it would only 401.
+    if (isFreeModeKey(key)) {
+      setBalance(null);
+      return;
+    }
     try {
       const data = await getUserBalance(key);
       setBalance(data.balance);
@@ -593,6 +600,15 @@ export default function StandaloneShell({ locale = 'en' }) {
     document.cookie = `muapi_key=${key}; path=/; max-age=31536000; SameSite=Lax`;
   }, [fetchBalance]);
 
+  // Free mode: remember an optional Hugging Face token for extra ZeroGPU quota,
+  // then continue with the sentinel key so no Muapi key is needed.
+  const handleFreeMode = useCallback((hfToken) => {
+    const token = String(hfToken || '').trim();
+    if (token) localStorage.setItem(HF_TOKEN_STORAGE_KEY, token);
+    else localStorage.removeItem(HF_TOKEN_STORAGE_KEY);
+    handleKeySave(FREE_MODE_KEY);
+  }, [handleKeySave]);
+
   const handleKeyChange = useCallback(() => {
     localStorage.removeItem(STORAGE_KEY);
     setApiKey(null);
@@ -678,7 +694,13 @@ export default function StandaloneShell({ locale = 'en' }) {
   );
 
   if (!apiKey) {
-    return <ApiKeyModal onSave={handleKeySave} locale={locale} />;
+    return (
+      <ApiKeyModal
+        onSave={handleKeySave}
+        onSkip={handleFreeMode}
+        locale={locale}
+      />
+    );
   }
 
   return (
@@ -802,7 +824,7 @@ export default function StandaloneShell({ locale = 'en' }) {
             <div className="flex items-center gap-2.5 bg-white/5 px-3 py-1.5 rounded-full border border-white/5 transition-colors">
               <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
               <span className="text-xs font-bold text-white/90">
-                ${balance !== null ? `${balance}` : '---'}
+                {isFreeModeKey(apiKey) ? 'FREE' : `$${balance !== null ? `${balance}` : '---'}`}
               </span>
             </div>
 
@@ -1190,7 +1212,9 @@ export default function StandaloneShell({ locale = 'en' }) {
                    {copy.settingsModal.activeApiKey}
                 </label>
                 <div className="text-[13px] font-mono text-white/80">
-                  {apiKey.slice(0, 8)}••••••••••••••••
+                  {isFreeModeKey(apiKey)
+                    ? 'Free mode — Hugging Face (no key)'
+                    : `${apiKey.slice(0, 8)}••••••••••••••••`}
                 </div>
               </div>
             </div>

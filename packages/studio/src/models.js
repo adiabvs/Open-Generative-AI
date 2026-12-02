@@ -5157,6 +5157,64 @@ export const getAspectRatiosForModel = (modelId) => {
 // ==========================================
 export const t2vModels = [
   {
+    "id": "hf-wan2.2-t2v",
+    "name": "Wan 2.2 Fast (Free)",
+    "endpoint": "hf-wan2.2-t2v",
+    "provider": "huggingface",
+    "provider_name": "Hugging Face (Free)",
+    "pricing": "free",
+    "isFree": true,
+    "inputs": {
+      "prompt": {
+        "type": "string",
+        "title": "Prompt",
+        "name": "prompt",
+        "description": "The prompt to generate the video"
+      },
+      "aspect_ratio": {
+        "enum": [
+          "16:9",
+          "9:16",
+          "1:1",
+          "4:3",
+          "3:4"
+        ],
+        "title": "Aspect Ratio",
+        "name": "aspect_ratio",
+        "type": "string",
+        "description": "Aspect ratio of the output video. Each option has a fixed free resolution.",
+        "default": "16:9"
+      },
+      "duration": {
+        "title": "Duration",
+        "name": "duration",
+        "type": "int",
+        "description": "The duration of the generated video in seconds",
+        "default": 3,
+        "minValue": 1,
+        "maxValue": 5,
+        "step": 1
+      },
+      "steps": {
+        "title": "Inference Steps",
+        "name": "steps",
+        "type": "int",
+        "description": "More steps improve quality but use more free GPU time.",
+        "default": 4,
+        "minValue": 1,
+        "maxValue": 8,
+        "step": 1
+      },
+      "negative_prompt": {
+        "type": "string",
+        "title": "Negative Prompt",
+        "name": "negative_prompt",
+        "description": "Things to avoid in the video.",
+        "default": "low quality, blurry, distorted, deformed, watermark, text, logo, jpeg artifacts"
+      }
+    }
+  },
+  {
     "id": "seedance-lite-t2v",
     "name": "Seedance 1.0 Lite",
     "inputs": {

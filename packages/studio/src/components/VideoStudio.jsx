@@ -509,6 +509,8 @@ function ModelDropdown({ selectedModel, onSelect, onClose, copy = en }) {
         return { text: "LM", bg: "bg-teal-500/10 text-teal-400 border-teal-500/25" };
       case "alibaba":
         return { text: "AL", bg: "bg-sky-500/10 text-sky-400 border-sky-500/25" };
+      case "huggingface":
+        return { text: "HF", bg: "bg-yellow-500/10 text-yellow-400 border-yellow-500/25" };
       case "leonardoai":
         return { text: "LE", bg: "bg-violet-500/10 text-violet-400 border-violet-500/25" };
       case "stability":
