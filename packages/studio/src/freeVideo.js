@@ -17,6 +17,14 @@ const MAX_POLLS = 900; // ~30 minutes
 const FREE_MODEL_PREFIX = 'hf-';
 const HF_TOKEN_STORAGE_KEY = 'oga_huggingface_token';
 
+// Sentinel stored by the shell in place of a Muapi key when the user chooses
+// free mode. Keep this in sync with components/freeMode.mjs.
+export const FREE_MODE_KEY = 'free-huggingface-mode';
+
+export function isFreeModeKey(value) {
+  return value === FREE_MODE_KEY;
+}
+
 export function isFreeVideoModel(modelId) {
   return typeof modelId === 'string' && modelId.startsWith(FREE_MODEL_PREFIX);
 }

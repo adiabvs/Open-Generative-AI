@@ -9,7 +9,7 @@ import { pollForGenerationResult } from './utils/generationLifecycle.js';
 import { getModelMediaCapabilities, mapReferenceParams } from './modelCapabilities.js';
 import { buildSupplementalInputPayload } from './modelParameters.js';
 import { getGroupedVideoConfiguration } from './groupedVideoModels.js';
-import { generateFreeVideo, isFreeVideoModel } from './freeVideo.js';
+import { generateFreeVideo, isFreeVideoModel, isFreeModeKey } from './freeVideo.js';
 
 // In an http(s) browser we route through the host app's proxy (Next.js routes
 // under /api/* re-issue the call server-side) so api.muapi.ai CORS is bypassed.
@@ -428,6 +428,10 @@ export function uploadFile(apiKey, file, onProgress) {
 }
 
 export async function getUserBalance(apiKey) {
+    // Free mode has no Muapi account, so there is no balance to fetch. Return a
+    // neutral payload instead of letting the account endpoint 403.
+    if (isFreeModeKey(apiKey)) return { balance: 0, email: 'Free mode' };
+
     const response = await fetch(`${BASE_URL}/api/v1/account/balance`, {
         headers: {
             'Content-Type': 'application/json',
@@ -929,6 +933,10 @@ export async function calculateDynamicCost(apiKey, taskName, payload) {
 }
 
 export async function registerAppInterest(apiKey, appName) {
+    // No Muapi account exists in free mode; acknowledge locally so the UI does
+    // not surface a 403.
+    if (isFreeModeKey(apiKey)) return { success: true, offline: true, app_name: appName };
+
     const response = await fetch(`${BASE_URL}/app/interest`, {
         method: 'POST',
         headers: {
@@ -945,6 +953,9 @@ export async function registerAppInterest(apiKey, appName) {
 }
 
 export async function getAppInterests(apiKey) {
+    // Free mode has no Muapi account; the interests list is simply empty.
+    if (isFreeModeKey(apiKey)) return [];
+
     const response = await fetch(`${BASE_URL}/app/interests`, {
         headers: {
             'Content-Type': 'application/json',
