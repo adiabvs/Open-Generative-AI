@@ -114,3 +114,21 @@ export async function generateFreeVideo(params) {
     'Free video generation timed out. The Hugging Face queue may be busy — try again in a few minutes.',
   );
 }
+
+// Removes one or more locally persisted free-video files. The server only
+// accepts plain /free-videos/<name>.mp4 URLs, so this is safe to call with
+// whatever a history entry happens to contain.
+export async function deleteFreeVideos(urls) {
+  const list = (Array.isArray(urls) ? urls : [urls])
+    .map((url) => String(url || ''))
+    .filter((url) => url.startsWith('/free-videos/'));
+  if (list.length === 0) return 0;
+
+  const response = await fetch(FREE_VIDEO_ENDPOINT, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ urls: list }),
+  });
+  const data = await readJson(response, 'Could not delete the video file.');
+  return Number(data?.deleted) || 0;
+}

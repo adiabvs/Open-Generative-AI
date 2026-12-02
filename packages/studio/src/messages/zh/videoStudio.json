@@ -58,7 +58,10 @@
     "extend": "延长",
     "extendSeedance": "使用 Seedance 2.0 延长功能延长此视频",
     "delete": "删除",
+    "deleteAll": "删除全部",
     "confirmDelete": "确定要删除此生成项吗？",
+    "confirmDeleteAll": "确定要删除全部生成的视频及其文件吗？",
+    "historyCount": "共 {count} 个视频",
     "noPromptProvided": "未提供提示词",
     "fallbackTitle": "视频工作室"
   },
@@ -88,6 +91,7 @@
     "noVideoUrlReturned": "API 未返回视频链接",
     "videoGenerationFailed": "视频生成失败",
     "deleteItemFailed": "删除项目失败",
+    "deleteAllFailed": "删除全部视频失败",
     "noContinuationSource": "请选择兼容的 {family} 结果继续生成。"
   },
   "modelControls": {

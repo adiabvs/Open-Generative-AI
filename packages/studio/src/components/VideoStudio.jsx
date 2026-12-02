@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo, useId } from "react";
 import toast, { Toaster } from "react-hot-toast";
 import { generateVideo, generateI2V, processV2V, uploadFile } from "../muapi.js";
+import { deleteFreeVideos } from "../freeVideo.js";
 import { formatErrorMessage } from "../utils/formatError.js";
 import { scopedPersistKey, migrateLegacyPersistKey } from "../persistKey.js";
 import DrawModal from "./DrawModal.jsx";
@@ -917,12 +918,39 @@ export default function VideoStudio({
   // so removal has to go through the parent to delete server-side and
   // update the same state `history` reads from.
   const handleDeleteEntry = useCallback(async (entry, idx) => {
+    // Free Hugging Face results are saved as real files under public/free-videos.
+    // Delete the file first so the gallery entry never points at a dead asset.
+    if (String(entry?.url || '').startsWith('/free-videos/')) {
+      await deleteFreeVideos(entry.url);
+    }
     if (historyItems && onDeleteHistoryItem) {
       await onDeleteHistoryItem(entry);
     } else {
       setLocalHistory((prev) => prev.filter((_, i) => i !== idx));
     }
   }, [historyItems, onDeleteHistoryItem]);
+
+  const handleDeleteAll = useCallback(async () => {
+    if (!history.length) return;
+    if (!confirm(copy.gallery.confirmDeleteAll)) return;
+    try {
+      const freeUrls = history
+        .map((entry) => entry?.url)
+        .filter((url) => String(url || '').startsWith('/free-videos/'));
+      if (freeUrls.length > 0) await deleteFreeVideos(freeUrls);
+
+      if (historyItems && onDeleteHistoryItem) {
+        for (const entry of history) await onDeleteHistoryItem(entry);
+      } else {
+        setLocalHistory([]);
+      }
+      setShowCanvas(false);
+      setFullscreenUrl(null);
+      setActiveHistoryIdx(0);
+    } catch (err) {
+      onGenerationError?.(err.message || copy.errors.deleteAllFailed);
+    }
+  }, [history, historyItems, onDeleteHistoryItem, copy, onGenerationError]);
 
   const getCurrentAspectRatios = useCallback(
     (id) =>
@@ -1409,6 +1437,40 @@ export default function VideoStudio({
       hasRestored.current = true;
     }
   }, [applyControlsForModel, defaultModel.id]);
+
+  // Drop gallery entries whose local free-video file no longer exists (deleted
+  // from Settings, the API, or another tab). Only /free-videos/ URLs are local.
+  useEffect(() => {
+    const freeEntries = localHistory.filter((entry) =>
+      String(entry?.url || '').startsWith('/free-videos/'),
+    );
+    if (freeEntries.length === 0) return undefined;
+
+    let cancelled = false;
+    Promise.all(
+      freeEntries.map(async (entry) => {
+        try {
+          const response = await fetch(entry.url, { method: 'HEAD', cache: 'no-store' });
+          return response.ok ? null : entry;
+        } catch {
+          return entry;
+        }
+      }),
+    ).then((dead) => {
+      if (cancelled) return;
+      const deadKeys = new Set(
+        dead.filter(Boolean).map((entry) => entry.id ?? entry.url),
+      );
+      if (deadKeys.size === 0) return;
+      setLocalHistory((prev) =>
+        prev.filter((entry) => !deadKeys.has(entry.id ?? entry.url)),
+      );
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [localHistory]);
 
   // ── Persistence: Save ────────────────────────────────────────────────────
   useEffect(() => {
@@ -2495,7 +2557,24 @@ export default function VideoStudio({
       {/* ── CENTRAL GALLERY AREA ── */}
       <div className="flex-1 w-full max-w-7xl mx-auto overflow-y-auto custom-scrollbar pb-40 lg:pb-32 px-2">
         {history.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 w-full pt-4 animate-fade-in-up">
+          <div className="w-full pt-4 animate-fade-in-up">
+            <div className="flex items-center justify-between gap-3 mb-4 px-1">
+              <span className="text-[11px] font-medium uppercase tracking-wider text-white/35">
+                {copy.gallery.historyCount.replace("{count}", String(history.length))}
+              </span>
+              <button
+                type="button"
+                onClick={handleDeleteAll}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-medium text-red-300 bg-red-500/10 border border-red-500/20 hover:bg-red-500 hover:text-white transition-colors"
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                  <polyline points="3 6 5 6 21 6" />
+                  <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2" />
+                </svg>
+                {copy.gallery.deleteAll}
+              </button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 w-full animate-fade-in-up">
             {history.map((entry, idx) => {
               const isSeedance2 = isContinuationSourceModel("seedance-2-extend", entry.model);
               return (
@@ -2627,6 +2706,7 @@ export default function VideoStudio({
                 </div>
               );
             })}
+            </div>
           </div>
         ) : (
           <div className="flex flex-col items-center justify-center h-full animate-fade-in-up transition-all duration-700 min-h-[50vh]">

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 // Free text-to-video generation backed by a public Hugging Face Gradio Space
@@ -269,6 +269,31 @@ async function persistVideo(remoteUrl, jobId) {
   return `/free-videos/${filename}`;
 }
 
+const FREE_VIDEO_URL_PREFIX = '/free-videos/';
+const SAFE_FILENAME = /^[A-Za-z0-9._-]+\.mp4$/i;
+
+function localPathForFreeVideo(url) {
+  const raw = String(url || '');
+  if (!raw.startsWith(FREE_VIDEO_URL_PREFIX)) return null;
+  const filename = raw.slice(FREE_VIDEO_URL_PREFIX.length);
+  // Only a plain file name inside public/free-videos is allowed — never a
+  // path fragment, so a crafted URL cannot delete anything outside that folder.
+  if (!SAFE_FILENAME.test(filename) || path.basename(filename) !== filename) return null;
+  return path.join(process.cwd(), 'public', 'free-videos', filename);
+}
+
+async function deleteFreeVideoFile(url) {
+  const filePath = localPathForFreeVideo(url);
+  if (!filePath) return false;
+  try {
+    await unlink(filePath);
+    return true;
+  } catch (error) {
+    if (error?.code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
 async function runJob(jobId, spaceConfig, data, token) {
   const store = jobStore();
   try {
@@ -388,4 +413,52 @@ export async function GET(request) {
     return NextResponse.json({ status: 'failed', error: job.error });
   }
   return NextResponse.json({ status: job.status });
+}
+
+// Deletes locally persisted free videos. Accepts:
+//   DELETE ?url=/free-videos/<id>.mp4   — one file
+//   DELETE ?all=1                       — every .mp4 in public/free-videos
+//   DELETE with JSON body { "urls": [...] } — a batch from the gallery
+export async function DELETE(request) {
+  const { searchParams } = new URL(request.url);
+  let urls = [];
+
+  if (searchParams.get('all') === '1') {
+    const directory = path.join(process.cwd(), 'public', 'free-videos');
+    const names = await readdir(directory).catch(() => []);
+    urls = names
+      .filter((name) => SAFE_FILENAME.test(name))
+      .map((name) => `${FREE_VIDEO_URL_PREFIX}${name}`);
+  } else {
+    const single = searchParams.get('url');
+    if (single) {
+      urls = [single];
+    } else {
+      try {
+        const body = await request.json();
+        if (Array.isArray(body?.urls)) urls = body.urls;
+      } catch {
+        urls = [];
+      }
+    }
+  }
+
+  let deleted = 0;
+  for (const url of urls.slice(0, 500)) {
+    try {
+      if (await deleteFreeVideoFile(url)) deleted += 1;
+    } catch (error) {
+      console.warn('[free-video] could not delete file:', error.message);
+    }
+  }
+
+  // Drop completed job records that pointed at the removed files so polling
+  // cannot resurrect a link to a deleted video.
+  const store = jobStore();
+  const removed = new Set(urls);
+  for (const [id, job] of store) {
+    if (job?.url && removed.has(job.url)) store.delete(id);
+  }
+
+  return NextResponse.json({ deleted });
 }

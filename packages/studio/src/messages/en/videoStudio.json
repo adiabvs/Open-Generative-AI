@@ -58,7 +58,10 @@
     "extend": "Extend",
     "extendSeedance": "Extend this video using Seedance 2.0 Extend",
     "delete": "Delete",
+    "deleteAll": "Delete all",
     "confirmDelete": "Are you sure you want to delete this generated item?",
+    "confirmDeleteAll": "Delete all generated videos and their files?",
+    "historyCount": "{count} videos",
     "noPromptProvided": "No prompt provided",
     "fallbackTitle": "Video Studio"
   },
@@ -88,6 +91,7 @@
     "noVideoUrlReturned": "No video URL returned by API",
     "videoGenerationFailed": "Video generation failed",
     "deleteItemFailed": "Failed to delete item",
+    "deleteAllFailed": "Failed to delete all videos",
     "noContinuationSource": "Choose a compatible {family} result to continue."
   },
   "modelControls": {
