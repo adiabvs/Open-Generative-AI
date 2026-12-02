@@ -14,6 +14,10 @@ const FREE_VIDEO_ENDPOINT = IS_HTTP_BROWSER
 
 const POLL_INTERVAL_MS = 2000;
 const MAX_POLLS = 900; // ~30 minutes
+// The long model generates several clips one after another, then stitches
+// them, so it needs a much larger window.
+const LONG_MAX_POLLS = 2700; // ~90 minutes
+const LONG_MODEL_PREFIX = 'hf-ltx2.5-30s';
 const FREE_MODEL_PREFIX = 'hf-';
 const HF_TOKEN_STORAGE_KEY = 'oga_huggingface_token';
 
@@ -66,6 +70,7 @@ export async function generateFreeVideo(params) {
       model: params.model,
       prompt: params.prompt,
       aspect_ratio: params.aspect_ratio,
+      resolution: params.resolution,
       duration: params.duration,
       auto_len: params.auto_len,
       steps: params.steps,
@@ -81,7 +86,12 @@ export async function generateFreeVideo(params) {
 
   if (typeof params.onRequestId === 'function') params.onRequestId(requestId);
 
-  for (let attempt = 0; attempt < MAX_POLLS; attempt += 1) {
+  const maxPolls =
+    typeof params.model === 'string' && params.model.startsWith(LONG_MODEL_PREFIX)
+      ? LONG_MAX_POLLS
+      : MAX_POLLS;
+
+  for (let attempt = 0; attempt < maxPolls; attempt += 1) {
     await wait(POLL_INTERVAL_MS);
 
     let pollResponse;
@@ -97,12 +107,16 @@ export async function generateFreeVideo(params) {
 
     const data = await readJson(pollResponse, 'Could not check free video generation.');
 
+    if (typeof params.onProgress === 'function') params.onProgress(data);
+
     if (data.status === 'completed' && data.url) {
       return {
         request_id: requestId,
         url: data.url,
         model: params.model,
         free: true,
+        duration: data.duration,
+        warning: data.warning,
       };
     }
     if (data.status === 'failed') {

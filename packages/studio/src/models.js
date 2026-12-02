@@ -5263,6 +5263,58 @@ export const t2vModels = [
     }
   },
   {
+    "id": "hf-ltx2.5-30s",
+    "name": "LTX 2.5 Long (Free, 20-40s + audio)",
+    "endpoint": "hf-ltx2.5-30s",
+    "provider": "huggingface",
+    "provider_name": "Hugging Face (Free)",
+    "pricing": "free",
+    "isFree": true,
+    "inputs": {
+      "prompt": {
+        "type": "string",
+        "title": "Prompt",
+        "name": "prompt",
+        "description": "Describe the whole shot: subject, action, camera movement, lighting, and sounds. Consecutive 10s clips continue the same scene."
+      },
+      "aspect_ratio": {
+        "enum": [
+          "16:9",
+          "9:16",
+          "1:1",
+          "4:3",
+          "3:4"
+        ],
+        "title": "Aspect Ratio",
+        "name": "aspect_ratio",
+        "type": "string",
+        "description": "Aspect ratio of the output video.",
+        "default": "16:9"
+      },
+      "resolution": {
+        "enum": [
+          "480p",
+          "720p"
+        ],
+        "title": "Resolution",
+        "name": "resolution",
+        "type": "string",
+        "description": "480p is the default because 30s is three clips and ZeroGPU bills by pixels. 720p looks sharper but needs roughly 1.5x the daily free quota.",
+        "default": "480p"
+      },
+      "duration": {
+        "title": "Duration",
+        "name": "duration",
+        "type": "int",
+        "description": "Total length. Generated as back-to-back 10s LTX 2.5 clips and stitched automatically. Longer runs use much more free GPU quota.",
+        "default": 30,
+        "minValue": 20,
+        "maxValue": 40,
+        "step": 10
+      }
+    }
+  },
+  {
     "id": "seedance-lite-t2v",
     "name": "Seedance 1.0 Lite",
     "inputs": {

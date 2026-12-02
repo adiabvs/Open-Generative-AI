@@ -48,7 +48,10 @@
   "controls": {
     "draw": "绘制",
     "generate": "生成",
-    "generating": "生成中..."
+    "generating": "生成中...",
+    "longVideoStarting": "免费长视频：准备中...",
+    "longVideoClip": "免费长视频：第 {current}/{total} 段",
+    "longVideoStitching": "免费长视频：正在拼接片段..."
   },
   "extend": {
     "continuingGeneration": "正在继续上一个 {family} 生成"

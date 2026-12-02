@@ -2349,8 +2349,32 @@ export default function VideoStudio({
         if (!grouped && resolutions.length > 0) params.resolution = selectedResolution;
         if (!grouped && !selectedVeoTool && selectedQuality) params.quality = selectedQuality;
 
-        res = await generateVideo(apiKey, params);
+        // The 20-40s free model runs several clips back-to-back; show which
+        // clip is generating so the long wait is not mistaken for a hang.
+        let longVideoToastId;
+        if (selectedModel === "hf-ltx2.5-30s") {
+          longVideoToastId = toast.loading(copy.controls.longVideoStarting);
+          params.onProgress = (progress) => {
+            if (!progress || progress.status !== "processing") return;
+            const label =
+              progress.stage === "stitching"
+                ? copy.controls.longVideoStitching
+                : copy.controls.longVideoClip
+                    .replace("{current}", progress.segment || 1)
+                    .replace("{total}", progress.segments || 1);
+            toast.loading(label, { id: longVideoToastId });
+          };
+        }
+
+        try {
+          res = await generateVideo(apiKey, params);
+        } finally {
+          if (longVideoToastId) toast.dismiss(longVideoToastId);
+        }
         if (!res?.url) throw new Error(copy.errors.noVideoUrlReturned);
+        // Long free runs can return fewer clips than requested when the shared
+        // ZeroGPU quota runs out mid-way; keep the video and explain why.
+        if (res.warning) toast(res.warning, { icon: "⚠️", duration: 10000 });
 
         const genId = res.request_id || res.id || Date.now().toString();
         setGenerationSources((sources) =>

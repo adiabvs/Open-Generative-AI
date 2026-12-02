@@ -48,7 +48,10 @@
   "controls": {
     "draw": "Draw",
     "generate": "Generate",
-    "generating": "Generating..."
+    "generating": "Generating...",
+    "longVideoStarting": "Free long video: starting...",
+    "longVideoClip": "Free long video: clip {current}/{total}",
+    "longVideoStitching": "Free long video: stitching clips..."
   },
   "extend": {
     "continuingGeneration": "Continuing the previous {family} generation"
